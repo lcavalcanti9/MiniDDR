@@ -4,91 +4,105 @@ import struct  #copilot2
 import wave  #copilot2
 from io import BytesIO  #copilot2
 
-# Write one event per line as exact beat number, a pipe, then lane 1-4. #copilot2
-# Use decimal beats for subdivisions (for example 2.5); REST marks a pause. #copilot2
-# Lines starting with # are comments, and blank lines are ignored. #copilot2
 BPM = 70  #copilot2 #copilot3
-SONG_CHART = """ #copilot2
-# beat | lane (or REST) #copilot2
-0 | 1 #copilot2
-0.5 | 2 #copilot2
-1 | 3 #copilot2
-2 | 4 #copilot2
-2.5 | REST #copilot2
-3 | 1 #copilot2
-3.5 | 2 #copilot2
-4 | 3 #copilot2
-5 | 4 #copilot2
-5.5 | REST #copilot2
-6 | 1 #copilot2
-6.5 | 2 #copilot2
-7 | 3 #copilot2
-7.5 | 3 #copilot2
-8 | 4 #copilot2
-9 | 1 #copilot2
-10 | 2 #copilot2
-11 | 3 #copilot2
-13 | 4 #copilot2
-"""  #copilot2
 
-# Melody pitches and durations, in beat units, for the synthesized sample. #copilot2
-_MELODY = [ #copilot2
-    (0, 0.5, 392.00), (0.5, 0.5, 392.00), (1, 1, 440.00), (2, 1, 392.00), #copilot2
-    (3, 0.5, 523.25), (3.5, 0.5, 493.88), (4, 0.5, 392.00), (5, 0.5, 392.00), #copilot2
-    (6, 0.5, 440.00), (6.5, 0.5, 392.00), (7, 0.5, 587.33), (7.5, 0.5, 523.25), #copilot2
-    (8, 1, 392.00), (9, 0.5, 392.00), (10, 0.5, 440.00), (11, 0.5, 392.00), #copilot2
-    (13, 1.5, 523.25), #copilot2
-] #copilot2
 
-_chart_notes = []  #copilot2
-for _line in SONG_CHART.splitlines():  #copilot2
-    _line = _line.split("#", 1)[0].strip()  #copilot2
-    if not _line:  #copilot2
-        continue  #copilot2
-    _beat_text, _lane_text = _line.split("|", 1)  #copilot2
-    _beat = float(_beat_text.strip())  #copilot2
-    _lane_text = _lane_text.strip().upper()  #copilot2
-    if _lane_text != "REST":  #copilot2
-        _chart_notes.append({"beat": _beat, "lane": int(_lane_text)})  #copilot2
-_chart_notes.sort(key=lambda _note: _note["beat"])  #copilot2
+# Chart lines use beat | lane; REST is a pause and valid lanes are 1-4. #copilot6
+def _parse_chart(chart):  #copilot6
+    notes = []  #copilot6
+    for line in chart.splitlines():  #copilot6
+        line = line.split("#", 1)[0].strip()  #copilot6
+        if not line:  #copilot6
+            continue  #copilot6
+        beat_text, lane_text = line.split("|", 1)  #copilot6
+        beat = float(beat_text.strip())  #copilot6
+        lane_text = lane_text.strip().upper()  #copilot6
+        if lane_text == "REST":  #copilot6
+            continue  #copilot6
+        try:  #copilot6
+            lane = int(lane_text)  #copilot6
+        except ValueError as error:  #copilot6
+            raise ValueError(f"Invalid chart lane {lane_text!r}; expected 1-4 or REST.") from error  #copilot6
+        if lane not in (1, 2, 3, 4):  #copilot6
+            raise ValueError(f"Invalid chart lane {lane}; expected 1-4 or REST.")  #copilot6
+        notes.append({"beat": beat, "lane": lane})  #copilot6
+    notes.sort(key=lambda note: note["beat"])  #copilot6
+    return notes  #copilot6
 
-_PRACTICE_CHART = """ #copilot5
-0 | 1 #copilot5
-1 | 1 #copilot5
-2 | 2 #copilot5
-3 | 2 #copilot5
-4 | 3 #copilot5
-5 | 3 #copilot5
-6 | 2 #copilot5
-7 | REST #copilot5
-9 | 4 #copilot5
-10 | 4 #copilot5
-11 | 3 #copilot5
-12 | 3 #copilot5
-13 | 2 #copilot5
-14 | 2 #copilot5
-15 | 1 #copilot5
-"""  #copilot5
-_PRACTICE_MELODY = [(beat, 0.75, frequency) for beat, frequency in [(0, 329.63), (1, 329.63), (2, 392.00), (3, 392.00), (4, 440.00), (5, 440.00), (6, 392.00), (9, 523.25), (10, 523.25), (11, 440.00), (12, 440.00), (13, 392.00), (14, 392.00), (15, 329.63)]]  #copilot5
-_practice_chart_notes = []  #copilot5
-for _line in _PRACTICE_CHART.splitlines():  #copilot5
-    _line = _line.split("#", 1)[0].strip()  #copilot5
-    if not _line:  #copilot5
-        continue  #copilot5
-    _beat_text, _lane_text = _line.split("|", 1)  #copilot5
-    _lane_text = _lane_text.strip().upper()  #copilot5
-    if _lane_text != "REST":  #copilot5
-        _practice_chart_notes.append({"beat": float(_beat_text.strip()), "lane": int(_lane_text)})  #copilot5
-_practice_chart_notes.sort(key=lambda _note: _note["beat"])  #copilot5
+
+# Keep each song's chart, melody, difficulty, and description in one entry. #copilot6
+_SONGS = {  #copilot6
+    "Happy Birthday": {  #copilot6
+        "chart": """ #copilot6
+0 | 1 #copilot6
+0.5 | 2 #copilot6
+1 | 3 #copilot6
+2 | 4 #copilot6
+2.5 | REST #copilot6
+3 | 1 #copilot6
+3.5 | 2 #copilot6
+4 | 3 #copilot6
+5 | 4 #copilot6
+5.5 | REST #copilot6
+6 | 1 #copilot6
+6.5 | 2 #copilot6
+7 | 3 #copilot6
+7.5 | 3 #copilot6
+8 | 4 #copilot6
+9 | 1 #copilot6
+10 | 2 #copilot6
+11 | 3 #copilot6
+13 | 4 #copilot6
+""",  #copilot6
+        "melody": [  #copilot6
+            (0, 0.5, 392.00), (0.5, 0.5, 392.00), (1, 1, 440.00), (2, 1, 392.00),  #copilot6
+            (3, 0.5, 523.25), (3.5, 0.5, 493.88), (4, 0.5, 392.00), (5, 0.5, 392.00),  #copilot6
+            (6, 0.5, 440.00), (6.5, 0.5, 392.00), (7, 0.5, 587.33), (7.5, 0.5, 523.25),  #copilot6
+            (8, 1, 392.00), (9, 0.5, 392.00), (10, 0.5, 440.00), (11, 0.5, 392.00),  #copilot6
+            (13, 1.5, 523.25),  #copilot6
+        ],  #copilot6
+        "difficulty": "Medium",  #copilot6
+        "description": "A familiar birthday tune with a varied rhythm.",  #copilot6
+    },  #copilot6
+    "Practice Melody": {  #copilot6
+        "chart": """ #copilot6
+0 | 1 #copilot6
+1 | 1 #copilot6
+2 | 2 #copilot6
+3 | 2 #copilot6
+4 | 3 #copilot6
+5 | 3 #copilot6
+6 | 2 #copilot6
+7 | REST #copilot6
+9 | 4 #copilot6
+10 | 4 #copilot6
+11 | 3 #copilot6
+12 | 3 #copilot6
+13 | 2 #copilot6
+14 | 2 #copilot6
+15 | 1 #copilot6
+""",  #copilot6
+        "melody": [  #copilot6
+            (beat, 0.75, frequency) for beat, frequency in [  #copilot6
+                (0, 329.63), (1, 329.63), (2, 392.00), (3, 392.00), (4, 440.00), (5, 440.00),  #copilot6
+                (6, 392.00), (9, 523.25), (10, 523.25), (11, 440.00), (12, 440.00),  #copilot6
+                (13, 392.00), (14, 392.00), (15, 329.63),  #copilot6
+            ]  #copilot6
+        ],  #copilot6
+        "difficulty": "Easy",  #copilot6
+        "description": "A gentle two-part melody for practicing the lanes.",  #copilot6
+    },  #copilot6
+}  #copilot6
+SONG_NAMES = list(_SONGS)  #copilot6
+SONG_METADATA = {name: {"difficulty": song["difficulty"], "description": song["description"]} for name, song in _SONGS.items()}  #copilot6
+for _song in _SONGS.values():  #copilot6
+    _song["notes"] = _parse_chart(_song["chart"])  #copilot6
 
 _sample_rate = 22050  #copilot2
 _song_sound = {}  #copilot2 #copilot3
 _song_channel = None  #copilot2
 _start_ticks = None  #copilot2
 _scheduled_start_ticks = None  #copilot5
-_song_duration = (max(_beat + _duration for _beat, _duration, _frequency in _MELODY) + 1) * 60 / BPM  #copilot2
-SONG_NAMES = ["Happy Birthday", "Practice Melody"]  #copilot3
-SONG_METADATA = {"Happy Birthday": {"difficulty": "Medium", "description": "A familiar birthday tune with a varied rhythm."}, "Practice Melody": {"difficulty": "Easy", "description": "A gentle two-part melody for practicing the lanes."}}  #copilot5
 _selected_song = 0  #copilot3
 
 
@@ -107,11 +121,11 @@ def select_song(index):  #copilot3
 
 
 def _selected_chart_notes():  #copilot5
-    return _chart_notes if _selected_song == 0 else _practice_chart_notes  #copilot5
+    return _SONGS[SONG_NAMES[_selected_song]]["notes"]  #copilot6
 
 
 def _selected_melody():  #copilot5
-    return _MELODY if _selected_song == 0 else _PRACTICE_MELODY  #copilot5
+    return _SONGS[SONG_NAMES[_selected_song]]["melody"]  #copilot6
 
 
 def _selected_song_duration():  #copilot5
@@ -175,20 +189,36 @@ def current_time():  #copilot4
     return min((pygame.time.get_ticks() - _start_ticks) / 1000.0, _selected_song_duration())  #copilot5
 
 
+def start_delay_remaining():  #copilot6
+    if _scheduled_start_ticks is None:  #copilot6
+        return 0.0  #copilot6
+    return max(0.0, (_scheduled_start_ticks - pygame.time.get_ticks()) / 1000.0)  #copilot6
+
+
+def has_playback_started():  #copilot6
+    current_time()  #copilot6
+    return _start_ticks is not None  #copilot6
+
+
+def playback_finished():  #copilot6
+    current_time()  #copilot6
+    return _start_ticks is not None and _song_channel is not None and not _song_channel.get_busy()  #copilot6
+
+
 def current_beat():  #copilot2
     """Return the current position in beats, capped at the song's end."""  #copilot2
     return current_time() * BPM / 60  #copilot2
 
 
 def get_visible_notes(lookahead_beats=5.0):  #copilot2
-    """Return notes within the visible beat window, with their beat and lane."""  #copilot2
+    """Return visible notes with stable chart-wide IDs, beat, and lane."""  #copilot6
     beat_now = current_beat()  #copilot2
-    return [dict(note) for note in _selected_chart_notes() if beat_now - 0.2 <= note["beat"] <= beat_now + lookahead_beats]  #copilot5
+    return [dict(note, id=index) for index, note in enumerate(_selected_chart_notes()) if beat_now - 0.2 <= note["beat"] <= beat_now + lookahead_beats]  #copilot6
 
 
 def get_chart_notes():  #copilot4
-    """Return a stable copy of all notes in this song's chart."""  #copilot4
-    return [dict(note) for note in _selected_chart_notes()]  #copilot5
+    """Return all chart notes with stable chart-wide IDs."""  #copilot6
+    return [dict(note, id=index) for index, note in enumerate(_selected_chart_notes())]  #copilot6
 
 
 def get_song_duration():  #copilot4
