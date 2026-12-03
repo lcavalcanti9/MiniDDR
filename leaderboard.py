@@ -33,6 +33,21 @@ def get_entries(song=None):  #copilot4
     return [dict(entry) for entry in entries]  #copilot4
 
 
+def _load_cache():  #copilot6
+    try:  #copilot6
+        with open(_CACHE_FILE, "r", encoding="utf-8") as cache_file:  #copilot6
+            data = json.load(cache_file)  #copilot6
+    except (OSError, ValueError):  #copilot6
+        return  #copilot6
+    if isinstance(data, dict) and isinstance(data.get("attempts"), dict) and isinstance(data.get("entries"), list):  #copilot6
+        if not all(isinstance(song, str) and isinstance(attempt, int) for song, attempt in data["attempts"].items()):  #copilot6
+            return  #copilot6
+        required_types = {"song": str, "name": str, "attempt": int, "score": int, "maximum_score": int, "grade": str}  #copilot6
+        if not all(isinstance(entry, dict) and all(isinstance(entry.get(key), value_type) for key, value_type in required_types.items()) for entry in data["entries"]):  #copilot6
+            return  #copilot6
+        _cache.update({"attempts": data["attempts"], "entries": data["entries"]})  #copilot6
+
+
 def clear_cache():  #copilot4
     _cache["attempts"].clear()  #copilot4
     _cache["entries"].clear()  #copilot4
@@ -44,5 +59,5 @@ def clear_cache():  #copilot4
         pass  #copilot4
 
 
-clear_cache()  #copilot4
+_load_cache()  #copilot6
 
