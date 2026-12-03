@@ -4,6 +4,7 @@ import audio
 import leaderboard
 
 import pygame
+import math  #copilot6
 import sys
 
 #copilot1 = making the keyboard preview
@@ -11,6 +12,7 @@ import sys
 #copilot3 = slowing hbd and adding a score and shrinking keyboard preview and adding arrows to guitar string buttons
 #copilot4 = added name writing, leaderboard, colors and opacity of notes on the lanes
 #copilot5 = fixing copilot4 and making a new practice melody
+#copilot6 = adding chart parsing, countdown, song metadata, ESC navigation, and cached leaderboard validation
 
 #initialize pygame
 pygame.init()
@@ -24,10 +26,12 @@ pygame.display.set_caption("Mini Dance Dance Revolution")
 #framerate setter
 clock = pygame.time.Clock()
 
-font = pygame.font.SysFont("helveticaneue", 30)
-smallFont = pygame.font.SysFont("helveticaneue", 12)  #copilot3
-menuFont = pygame.font.SysFont("helveticaneue", 42)  #copilot3
-scoreFont = pygame.font.SysFont("helveticaneue", 28)  #copilot3
+font = pygame.font.SysFont("helveticaneue", 60)
+smallFont = pygame.font.SysFont("helveticaneue", 24)  #copilot3
+menuFont = pygame.font.SysFont("helveticaneue", 84)  #copilot3
+scoreFont = pygame.font.SysFont("helveticaneue", 56)  #copilot3
+songFont = pygame.font.SysFont("helveticaneue", 32)  #copilot6
+leaderboardFont = pygame.font.SysFont("helveticaneue", 18)  #copilot6
 canvas = pygame.Surface((screenWidth, screenHeight))  #copilot3
 # Define the nine pad keys in the same three-row layout as the keyboard. #copilot1
 padKeys = [("R", pygame.K_r), ("T", pygame.K_t), ("Y", pygame.K_y), ("F", pygame.K_f), ("G", pygame.K_g), ("H", pygame.K_h), ("V", pygame.K_v), ("B", pygame.K_b), ("N", pygame.K_n)]  #copilot1
@@ -57,7 +61,6 @@ shakePower = 0.0  #copilot3
 waitingForNotes = True  #copilot3
 playerName = ""  #copilot4
 attemptNumber = 0  #copilot4
-bufferStartTicks = 0  #copilot4
 finalGrade = "F"  #copilot4
 
 
@@ -85,48 +88,53 @@ while isGameRunning:  #copilot3
             justPressed.add(event.key)  #copilot3
             if event.key in activePadKeys:  #copilot3
                 shakePower = min(1.35, shakePower + 0.14)  #copilot3
-            if scene == "selection" and event.key == pygame.K_t:  #copilot3
+            if event.key == pygame.K_ESCAPE:  #copilot6
+                if scene == "selection":  #copilot6
+                    isGameRunning = False  #copilot6
+                else:  #copilot6
+                    if scene == "playing":  #copilot6
+                        audio.stop_playback()  #copilot6
+                    scene = "selection"  #copilot6
+                    waitingForNotes = True  #copilot6
+            elif scene == "selection" and event.key == pygame.K_t:  #copilot3
                 selectedSong = (selectedSong - 1) % len(songNames)  #copilot3
                 audio.select_song(selectedSong)  #copilot3
             elif scene == "selection" and event.key == pygame.K_b:  #copilot3
                 selectedSong = (selectedSong + 1) % len(songNames)  #copilot3
                 audio.select_song(selectedSong)  #copilot3
-            elif scene == "selection" and event.key == pygame.K_h and pygame.key.get_pressed()[pygame.K_SPACE]:  #copilot4
+            elif scene == "selection" and event.key in (pygame.K_SPACE, pygame.K_RETURN):  #copilot6
                 playerName = ""  #copilot4
                 scene = "name_input"  #copilot4
-            elif scene == "name_input" and event.key == pygame.K_h and pygame.key.get_pressed()[pygame.K_SPACE]:  #copilot4
+            elif scene == "name_input" and event.key == pygame.K_RETURN:  #copilot6
                 score = 0  #copilot4
                 scoredNotes = set()  #copilot4
                 waitingForNotes = True  #copilot5
                 audio.stop_playback()  #copilot4
                 audio.select_song(selectedSong)  #copilot5
                 attemptNumber = leaderboard.begin_attempt(songNames[selectedSong])  #copilot4
-                bufferStartTicks = pygame.time.get_ticks()  #copilot4
                 audio.start_playback(delay=5.0)  #copilot5
                 scene = "playing"  #copilot5
             elif scene == "name_input" and event.key == pygame.K_BACKSPACE:  #copilot4
                 playerName = playerName[:-1]  #copilot4
-            elif scene == "name_input" and len(playerName) < 10 and event.unicode and "a" <= event.unicode <= "z":  #copilot4
+            elif scene == "name_input" and len(playerName) < 10 and (event.unicode.isalnum() or event.unicode == " "):  #copilot6
                 playerName += event.unicode  #copilot4
             elif scene == "playing" and event.key in laneKeys and not waitingForNotes:  #copilot5
                 beatNow = audio.current_beat()  #copilot4
-                matching = [(abs(note["beat"] - beatNow), index, note) for index, note in enumerate(audio.get_chart_notes()) if note["lane"] == laneKeys.index(event.key) + 1 and (index, note["beat"], note["lane"]) not in scoredNotes]  #copilot5
+                matching = [(abs(note["beat"] - beatNow), note["id"], note) for note in audio.get_chart_notes() if note["lane"] == laneKeys.index(event.key) + 1 and note["id"] not in scoredNotes]  #copilot6
                 if matching:  #copilot4
                     timingError, noteIndex, hitNote = min(matching, key=lambda item: item[0])  #copilot3
                     if timingError <= 0.75:  #copilot5
                         award = max(1, int(250 * (1 - timingError / 0.75)))  #copilot5
                         score += award  #copilot4
-                        scoredNotes.add((noteIndex, hitNote["beat"], hitNote["lane"]))  #copilot4
-            elif scene == "score" and event.key == pygame.K_SPACE:  #copilot5
+                        scoredNotes.add(noteIndex)  #copilot6
+            elif scene == "score" and event.key in (pygame.K_SPACE, pygame.K_RETURN):  #copilot6
                 scene = "leaderboard"  #copilot5
-            elif scene == "score" and event.key == pygame.K_t:  #copilot4 #copilot5
-                scene = "leaderboard"  #copilot5
-            elif scene == "leaderboard" and event.key in (pygame.K_SPACE, pygame.K_t):  #copilot5
+            elif scene == "leaderboard" and event.key in (pygame.K_SPACE, pygame.K_RETURN):  #copilot6
                 scene = "selection"  #copilot5
     pressedKeys = pygame.key.get_pressed()  #copilot1
-    if scene == "playing" and waitingForNotes and pygame.time.get_ticks() - bufferStartTicks >= 5000:  #copilot5
-        waitingForNotes = False  #copilot5
-    if scene == "playing" and not waitingForNotes and audio.current_time() >= audio.get_song_duration():  #copilot5
+    if scene == "playing":  #copilot6
+        waitingForNotes = not audio.has_playback_started()  #copilot6
+    if scene == "playing" and not waitingForNotes and audio.playback_finished():  #copilot6
         maximumScore = len(audio.get_chart_notes()) * 250  #copilot5
         finalGrade = grade_for_score(score, maximumScore)  #copilot5
         leaderboard.record_result(songNames[selectedSong], playerName, attemptNumber, score, maximumScore, finalGrade)  #copilot4
@@ -136,33 +144,39 @@ while isGameRunning:  #copilot3
     shakeY = int((pygame.time.get_ticks() // 23 % 3 - 1) * shakePower)  #copilot3
     canvas.fill((22, 43, 118))  #copilot3
     if scene == "selection":  #copilot3
-        title = menuFont.render("SONG SELECTION", True, (255, 255, 255))  #copilot3
-        canvas.blit(title, title.get_rect(center=(screenWidth // 2, 75)))  #copilot5
-        instruction = smallFont.render("T / B to choose    H + SPACE to play", True, (210, 220, 245))  #copilot5
-        canvas.blit(instruction, instruction.get_rect(center=(screenWidth // 2, 125)))  #copilot5
+        title = scoreFont.render("SONG SELECTION", True, (255, 255, 255))  #copilot6
+        canvas.blit(title, title.get_rect(center=(screenWidth // 2, 45)))  #copilot6
+        instruction = smallFont.render("T / B to choose    SPACE / ENTER to play    ESC to quit", True, (210, 220, 245))  #copilot6
+        canvas.blit(instruction, instruction.get_rect(center=(screenWidth // 2, 90)))  #copilot6
+        songListY = 128  #copilot6
+        songSpacing = 40  #copilot6
         for songIndex, songName in enumerate(songNames):  #copilot3
             songColor = (255, 220, 90) if songIndex == selectedSong else (180, 195, 225)  #copilot3
-            songText = font.render((">  " if songIndex == selectedSong else "    ") + songName, True, songColor)  #copilot3
-            canvas.blit(songText, songText.get_rect(center=(screenWidth // 2, 185 + songIndex * 42)))  #copilot5
+            songText = songFont.render((">  " if songIndex == selectedSong else "    ") + songName, True, songColor)  #copilot6
+            canvas.blit(songText, songText.get_rect(center=(screenWidth // 2, songListY + songIndex * songSpacing)))  #copilot6
+        metadataY = songListY + len(songNames) * songSpacing + 5  #copilot6
         songMetadata = audio.get_song_metadata(songNames[selectedSong])  #copilot5
         metadataText = smallFont.render(f"{songMetadata['difficulty']} - {songMetadata['description']}", True, (220, 230, 250))  #copilot5
-        canvas.blit(metadataText, metadataText.get_rect(center=(screenWidth // 2, 285)))  #copilot5
+        canvas.blit(metadataText, metadataText.get_rect(center=(screenWidth // 2, metadataY)))  #copilot6
+        leaderboardY = metadataY + 50  #copilot6
         leaderboardTitle = scoreFont.render("LEADERBOARD", True, (255, 220, 90))  #copilot5
-        canvas.blit(leaderboardTitle, leaderboardTitle.get_rect(center=(screenWidth // 2, 325)))  #copilot5
-        selectedEntries = leaderboard.get_entries(songNames[selectedSong])[:7]  #copilot5
+        canvas.blit(leaderboardTitle, leaderboardTitle.get_rect(center=(screenWidth // 2, leaderboardY)))  #copilot6
+        entriesY = leaderboardY + 52  #copilot6
+        entryLimit = max(0, min(7, (screenHeight - entriesY - 16) // 30))  #copilot6
+        selectedEntries = leaderboard.get_entries(songNames[selectedSong])[:entryLimit]  #copilot6
         if not selectedEntries:  #copilot5
             emptyLeaderboardText = smallFont.render("No completed runs yet", True, (190, 200, 220))  #copilot5
-            canvas.blit(emptyLeaderboardText, emptyLeaderboardText.get_rect(center=(screenWidth // 2, 355)))  #copilot5
+            canvas.blit(emptyLeaderboardText, emptyLeaderboardText.get_rect(center=(screenWidth // 2, entriesY)))  #copilot6
         for entryIndex, entry in enumerate(selectedEntries):  #copilot5
             entryText = smallFont.render(f"{entry['attempt']}. {entry['name'] or '(no name)'}   {entry['score']}   Grade {entry['grade']}", True, (220, 230, 250))  #copilot5
-            canvas.blit(entryText, entryText.get_rect(center=(screenWidth // 2, 355 + entryIndex * 25)))  #copilot5
+            canvas.blit(entryText, entryText.get_rect(center=(screenWidth // 2, entriesY + entryIndex * 30)))  #copilot6
     elif scene == "name_input":  #copilot4
         canvas.fill((0, 0, 0))  #copilot4
         inputTitle = menuFont.render("Enter player name", True, (255, 255, 255))  #copilot4
         canvas.blit(inputTitle, inputTitle.get_rect(center=(screenWidth // 2, 245)))  #copilot4
         nameText = font.render(playerName + "_", True, (255, 255, 255))  #copilot4
         canvas.blit(nameText, nameText.get_rect(center=(screenWidth // 2, 310)))  #copilot4
-        inputInstruction = smallFont.render("a-z only, up to 10 letters; H + SPACE to start", True, (190, 190, 190))  #copilot4
+        inputInstruction = smallFont.render("Letters, numbers, spaces; BACKSPACE edits; ENTER starts; ESC backs out", True, (190, 190, 190))  #copilot6
         canvas.blit(inputInstruction, inputInstruction.get_rect(center=(screenWidth // 2, 360)))  #copilot4
     elif scene == "playing":  #copilot4
         beatNow = audio.current_beat()  #copilot3
@@ -187,8 +201,8 @@ while isGameRunning:  #copilot3
             buttonLetter = smallFont.render(laneLabels[laneIndex], True, (255, 255, 255))  #copilot3
             canvas.blit(buttonLetter, buttonLetter.get_rect(center=(cx, cy + 17)))  #copilot3
         if not waitingForNotes:  #copilot5
-            for noteIndex, note in enumerate(audio.get_visible_notes(noteTravelBeats)):  #copilot5
-                noteId = (noteIndex, note["beat"], note["lane"])  #copilot4
+            for note in audio.get_visible_notes(noteTravelBeats):  #copilot6
+                noteId = note["id"]  #copilot6
                 if noteId in scoredNotes:  #copilot3
                     continue  #copilot3
                 laneIndex = note["lane"] - 1  #copilot3
@@ -222,7 +236,7 @@ while isGameRunning:  #copilot3
         spaceText = smallFont.render("SPACE (THUMB)", True, (255, 255, 255))  #copilot3
         canvas.blit(spaceText, spaceText.get_rect(center=spaceRect.center))  #copilot3
         if waitingForNotes:  #copilot5
-            countdown = max(0, 5 - (pygame.time.get_ticks() - bufferStartTicks) // 1000)  #copilot5
+            countdown = math.ceil(audio.start_delay_remaining())  #copilot6
             countdownText = font.render(f"Get ready: {countdown}", True, (255, 255, 255))  #copilot5
             canvas.blit(countdownText, countdownText.get_rect(center=(screenWidth // 2, 130)))  #copilot5
     elif scene == "score":  #copilot4
@@ -233,25 +247,24 @@ while isGameRunning:  #copilot3
         for resultIndex, resultLine in enumerate(resultLines):  #copilot4
             resultText = font.render(resultLine, True, (255, 220, 90) if resultLine.startswith("Grade:") else (220, 230, 250))  #copilot4
             canvas.blit(resultText, resultText.get_rect(center=(screenWidth // 2, 220 + resultIndex * 48)))  #copilot4
-        returnText = smallFont.render("SPACE to view leaderboard", True, (190, 190, 190))  #copilot5
+        returnText = smallFont.render("SPACE / ENTER to view leaderboard", True, (190, 190, 190))  #copilot6
         canvas.blit(returnText, returnText.get_rect(center=(screenWidth // 2, 500)))  #copilot5
     elif scene == "leaderboard":  #copilot5
         canvas.fill((0, 0, 0))  #copilot5
-        resultTitle = menuFont.render(f"{songNames[selectedSong]} LEADERBOARD", True, (255, 255, 255))  #copilot5
-        canvas.blit(resultTitle, resultTitle.get_rect(center=(screenWidth // 2, 105)))  #copilot5
+        resultTitle = scoreFont.render(f"{songNames[selectedSong]} LEADERBOARD", True, (255, 255, 255))  #copilot6
+        canvas.blit(resultTitle, resultTitle.get_rect(center=(screenWidth // 2, 75)))  #copilot6
         leaderboardEntries = leaderboard.get_entries(songNames[selectedSong])[:10]  #copilot5
         if not leaderboardEntries:  #copilot5
             emptyText = font.render("No completed runs yet", True, (220, 230, 250))  #copilot5
             canvas.blit(emptyText, emptyText.get_rect(center=(screenWidth // 2, 220)))  #copilot5
         for entryIndex, entry in enumerate(leaderboardEntries):  #copilot5
-            entryText = smallFont.render(f"Attempt {entry['attempt']}   {entry['name'] or '(no name)'}   Score {entry['score']}   Grade {entry['grade']}", True, (220, 230, 250))  #copilot5
-            canvas.blit(entryText, entryText.get_rect(center=(screenWidth // 2, 180 + entryIndex * 32)))  #copilot5
-        continueText = smallFont.render("SPACE or T to return to song selection / next attempt", True, (190, 190, 190))  #copilot5
-        canvas.blit(continueText, continueText.get_rect(center=(screenWidth // 2, 550)))  #copilot5
+            entryText = leaderboardFont.render(f"Attempt {entry['attempt']}   {entry['name'] or '(no name)'}   Score {entry['score']}   Grade {entry['grade']}", True, (220, 230, 250))  #copilot6
+            canvas.blit(entryText, entryText.get_rect(center=(screenWidth // 2, 140 + entryIndex * 36)))  #copilot6
+        continueText = smallFont.render("SPACE / ENTER to return to song selection    ESC to back", True, (190, 190, 190))  #copilot6
+        canvas.blit(continueText, continueText.get_rect(center=(screenWidth // 2, 555)))  #copilot6
     screen.fill((0, 0, 0))  #copilot3
     screen.blit(canvas, (shakeX, shakeY))  #copilot3
     pygame.display.flip()
     clock.tick(60)
-leaderboard.clear_cache()  #copilot4
 pygame.quit()  #copilot4
 sys.exit()  #copilot4
